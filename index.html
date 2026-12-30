@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14432f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sigatoka">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="icon" href="icono-192.png">
+<title>Evaluaciones Sigatoka</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef1ea;color:#17231c;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+header{background:#14432f;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:19px;margin:0}
+#red{font-size:14px;padding:4px 10px;border-radius:6px;background:#fff;color:#14432f;font-weight:600;white-space:nowrap}
+main{max-width:640px;margin:auto;padding:14px}
+section{background:#fff;border:1px solid #cdd5c9;border-radius:10px;padding:14px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 10px}
+label{display:block;font-weight:600;font-size:15px;margin:10px 0 4px}
+input,select{width:100%;min-height:48px;font:inherit;padding:8px 10px;border:1px solid #7f8c81;border-radius:8px;background:#fff;color:inherit}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tres{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.dos>*,.tres>*{min-width:0}
+.op{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.op.c{grid-template-columns:repeat(4,1fr)}
+button{font:inherit;font-weight:600;min-height:48px;border-radius:8px;border:1px solid #7f8c81;background:#fff;color:#17231c;padding:6px;cursor:pointer}
+.op button[aria-pressed=true]{background:#14432f;border-color:#14432f;color:#fff}
+.pri{width:100%;background:#b84d00;border-color:#b84d00;color:#fff;font-size:18px;min-height:54px}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #cdd5c9;padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;min-height:62px;font-size:14px;line-height:1.15;border-top:4px solid transparent}
+nav button[aria-current=page]{border-top-color:#14432f;background:#eef1ea}
+#msg{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:616px;margin:auto;padding:14px;border-radius:8px;background:#14432f;color:#fff;font-weight:600;z-index:5}
+#msg.mal{background:#a11616}
+.falta{outline:3px solid #a11616;outline-offset:3px;border-radius:8px}
+.est{font-weight:700}.ok{color:#176b3f}.pen{color:#8a4b00}.err{color:#a11616}
+.nota{font-size:15px;color:#46544a;margin:6px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Evaluaciones Sigatoka</h1><span id="red"></span></header>
+<main id="vista"></main>
+<div id="msg" role="status" hidden></div>
+<nav>
+<button data-ir="SumaBruta">Suma bruta</button>
+<button data-ir="Hojas_YLI_YLS">Hojas, YLI, YLS</button>
+<button data-ir="Lluvia_Producto">Lluvia y producto</button>
+<button data-ir="envios">Envíos</button>
+</nav>
+<script>
+// ---- FINCAS: para agregar otra finca se copia un renglón ----
+// parcela: [lote inicial, lote final]
+const FINCAS = {
+  'San Bartolo': {'SB':[1,10], 'SB 2':[11,31], 'TN':[20,24]}
+};
+const PRODUCTOS = ['BAKOTA','HELCORE','IMPULSE','KYVENTIQ','LONSELOR','REFLECT','SEEKER','SICO','SIGANEX','VOLLEY'];
+const GRADOS = ['1-','1+','2-','2+','3-','3+','4-','4+','5-','5+','6-','6+'];
+const CANDELAS = [0.2,0.4,0.6,0.8];
+const TITULO = {SumaBruta:'Suma bruta', Hojas_YLI_YLS:'Hojas, YLI y YLS', Lluvia_Producto:'Lluvia y producto'};
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const grabar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } };
+const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const num = v => { v = String(v ?? '').trim().replace(',', '.'); return v === '' || isNaN(v) ? null : Number(v) };
+const coma = v => v == null ? '' : String(v).replace('.', ',');
+
+let registros = leer('registros', []), borradores = leer('borradores', {}), vista = 'SumaBruta', enviando = false;
+
+function hoy() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
+// Semana del año (lunes a domingo)
+function semanaDe(f) {
+  const d = new Date(f + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  const a = d.getUTCFullYear();
+  return {anio: a, semana: Math.ceil(((d - Date.UTC(a, 0, 1)) / 864e5 + 1) / 7)};
+}
+function nuevoBorrador(tipo) {
+  const f = hoy(), b = {id: nuevoId(), tipo, fecha: f, ...semanaDe(f), finca: Object.keys(FINCAS)[0], parcela: '', evaluador: leer('evaluador', '')};
+  if (tipo === 'Lluvia_Producto') { b.lluvia = ''; b.producto = ''; b.dithane = null } else b.plantas = [{}, {}, {}, {}, {}];
+  return b;
+}
+const bor = () => borradores[vista] ||= nuevoBorrador(vista);
+
+let relojMsg;
+function mensaje(t, mal) {
+  const m = $('#msg'); m.textContent = t; m.className = mal ? 'mal' : ''; m.hidden = false;
+  clearTimeout(relojMsg); relojMsg = setTimeout(() => m.hidden = true, 4500);
+}
+function pintarRed() {
+  const n = registros.filter(r => r.estado !== 'enviado').length;
+  $('#red').textContent = n ? n + " sin enviar" : navigator.onLine ? 'Todo enviado' : 'Sin señal';
+}
+const opciones = (l, v, vacio) => (vacio ? `<option value="">${vacio}</option>` : '') + l.map(o => `<option ${String(o) === String(v) ? 'selected' : ''}>${esc(o)}</option>`).join('');
+const botones = (i, c, l, v) => `<div class="op ${c === 'candela' ? 'c' : ''}" data-g="${i}.${c}">` + l.map(o => `<button type="button" data-p="${i}" data-c="${c}" data-v="${o}" aria-pressed="${v === o}">${coma(o)}</button>`).join('') + '</div>';
+
+function pintar() {
+  $$('nav button').forEach(b => b.dataset.ir === vista ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  pintarRed();
+  if (vista === 'envios') return pintarEnvios();
+  const b = bor(), lluvia = vista === 'Lluvia_Producto';
+  let h = `<section><h2>${TITULO[vista]}</h2>
+  <label for="evaluador">${lluvia ? 'Quién registra' : 'Evaluador'}</label><input id="evaluador" data-d="evaluador" value="${esc(b.evaluador)}" autocomplete="off">
+  <div class="dos"><div><label for="fecha">Fecha</label><input id="fecha" type="date" data-d="fecha" value="${b.fecha}"></div>
+  <div><label for="semana">Semana (${b.anio})</label><input id="semana" data-d="semana" inputmode="numeric" value="${b.semana ?? ''}"></div></div>
+  <label for="finca">Finca</label><select id="finca" data-d="finca">${opciones(Object.keys(FINCAS), b.finca)}</select>`;
+  if (lluvia) h += `<label for="lluvia">Lluvia de la semana (mm)</label><input id="lluvia" data-d="lluvia" inputmode="decimal" value="${esc(coma(b.lluvia))}">
+  <p class="nota">Si no llovió, escribe 0.</p>
+  <label for="producto">Producto sistémico aplicado</label><input id="producto" data-d="producto" list="prods" value="${esc(b.producto)}" autocapitalize="characters" autocomplete="off">
+  <datalist id="prods">${PRODUCTOS.map(p => `<option>${p}</option>`).join('')}</datalist><p class="nota">Si no se aplicó sistémico, déjalo vacío. El Dithane no va aquí.</p>
+  <label>¿Cuántas aplicaciones de Dithane hubo en la semana?</label><div class="op c" data-g="dithane">${[0, 1, 2].map(n => `<button type="button" data-dithane="${n}" aria-pressed="${b.dithane === n}">${n}</button>`).join('')}</div></section>`;
+  else {
+    h += `<label>Parcela</label><div class="op c" data-g="parcela">${Object.keys(FINCAS[b.finca]).map(p => `<button type="button" data-parcela="${esc(p)}" aria-pressed="${p === b.parcela}">${esc(p)}</button>`).join('')}</div></section>`;
+    const r = FINCAS[b.finca][b.parcela], lotes = r ? Array.from({length: r[1] - r[0] + 1}, (_, i) => r[0] + i) : [];
+    b.plantas.forEach((p, i) => {
+      h += `<section><h2>Planta ${i + 1}</h2>`;
+      if (vista === 'SumaBruta') h += `<label>Candela</label>${botones(i, 'candela', CANDELAS, p.candela)}<label>Hoja 3</label>${botones(i, 'h3', GRADOS, p.h3)}<label>Hoja 5</label>${botones(i, 'h5', GRADOS, p.h5)}`;
+      else h += '<div class="tres">' + [['hojas', 'N.º hojas'], ['yli', 'YLI'], ['yls', 'YLS']].map(([c, t]) => `<div data-g="${i}.${c}"><label for="${c}${i}">${t}</label><input id="${c}${i}" data-p="${i}" data-c="${c}" inputmode="decimal" value="${esc(coma(p[c]))}"></div>`).join('') + '</div>';
+      h += `<label for="lote${i}">Lote (opcional)</label><select id="lote${i}" data-p="${i}" data-c="lote">${opciones(lotes, p.lote, r ? 'Sin lote' : 'Escoge primero la parcela')}</select></section>`;
+    });
+  }
+  $('#vista').innerHTML = h + '<button class="pri" id="guardar">Guardar evaluación</button>';
+}
+
+function pintarEnvios() {
+  const E = {enviado: ['Enviado', 'ok'], pendiente: ['Pendiente por enviar', 'pen'], duplicado: ['Esa semana ya estaba registrada', 'err'], error: ['No se recibió', 'err']};
+  const c = leer('conexion', {});
+  $('#vista').innerHTML = `<section><h2>Envíos</h2><button class="pri" id="enviar">Enviar ahora</button></section>` +
+  (registros.length ? registros.slice().reverse().map(r => `<section><h2>${TITULO[r.tipo]}</h2>
+  <div>${esc(r.finca)}${r.parcela ? ', ' + esc(r.parcela) : ''}. Semana ${r.semana} de ${r.anio}</div>
+  <div class="est ${E[r.estado][1]}">${E[r.estado][0]}</div>${r.mensaje && r.estado !== 'enviado' ? `<p class="nota">${esc(r.mensaje)}</p>` : ''}
+  <div class="dos" style="margin-top:10px"><button data-corregir="${r.id}">Corregir</button>${r.estado === 'duplicado' ? `<button data-reemplazar="${r.id}">Reemplazar</button>` : ''}${r.estado !== 'enviado' ? `<button data-borrar="${r.id}">Borrar</button>` : ''}</div></section>`).join('') : '<section>Todavía no hay evaluaciones guardadas en este celular.</section>') +
+  `<section><h2>Conexión</h2><p class="nota">Se configura una sola vez en cada celular.</p>
+  <label for="url">Dirección de la base</label><input id="url" value="${esc(c.url)}" autocomplete="off" autocapitalize="off" placeholder="https://script.google.com/…/exec">
+  <label for="clave">Clave de la app</label><input id="clave" type="password" value="${esc(c.clave)}" autocomplete="off">
+  <button id="conectar" style="width:100%;margin-top:12px">Guardar y probar conexión</button></section>`;
+}
+
+function revisar(b) {
+  const mal = (t, s) => ({t, s});
+  if (!String(b.evaluador).trim()) return mal('Falta el nombre', '#evaluador');
+  if (!b.fecha) return mal('Falta la fecha', '#fecha');
+  if (!Number.isInteger(b.semana) || b.semana < 1 || b.semana > 53) return mal('Revisa la semana', '#semana');
+  if (b.tipo === 'Lluvia_Producto') {
+    const l = num(b.lluvia); if (l === null || l < 0 || l > 1000) return mal('Revisa la lluvia. Si no llovió, escribe 0', '#lluvia');
+    if (/dithane/i.test(b.producto)) return mal('El Dithane se marca abajo, no en el sistémico', '#producto');
+    return [0, 1, 2].includes(b.dithane) ? null : mal('Marca cuántas aplicaciones de Dithane hubo', '[data-g=dithane]');
+  }
+  if (!b.parcela) return mal('Escoge la parcela', '[data-g=parcela]');
+  const C = b.tipo === 'SumaBruta' ? {candela: 'la candela', h3: 'la hoja 3', h5: 'la hoja 5'} : {hojas: 'el número de hojas', yli: 'YLI', yls: 'YLS'};
+  for (let i = 0; i < 5; i++) {
+    const p = b.plantas[i];
+    for (const c in C) {
+      const v = b.tipo === 'SumaBruta' ? p[c] : num(p[c]);
+      if (v == null || (b.tipo !== 'SumaBruta' && (v < 1 || v > 25))) return mal(`Planta ${i + 1}: revisa ${C[c]}`, `[data-g="${i}.${c}"]`);
+    }
+    if (b.tipo !== 'SumaBruta' && num(p.yli) > num(p.yls)) return mal(`Planta ${i + 1}: YLI no puede ser mayor que YLS`, `[data-g="${i}.yli"]`);
+  }
+  return null;
+}
+
+function guardar() {
+  const b = bor(), e = revisar(b);
+  $$('.falta').forEach(x => x.classList.remove('falta'));
+  if (e) { mensaje(e.t, true); const x = $(e.s); x.classList.add('falta'); x.scrollIntoView({block: 'center'}); return }
+  const r = JSON.parse(JSON.stringify(b)); r.evaluador = r.evaluador.trim();
+  if (r.tipo === 'Lluvia_Producto') { r.lluvia = num(r.lluvia); r.producto = r.producto.trim().toUpperCase() }
+  else r.plantas.forEach(p => { p.lote = num(p.lote); if (r.tipo !== 'SumaBruta') ['hojas', 'yli', 'yls'].forEach(c => p[c] = num(p[c])) });
+  const igual = registros.find(x => x.id !== r.id && x.tipo === r.tipo && x.finca === r.finca && x.parcela === r.parcela && x.anio === r.anio && x.semana === r.semana);
+  if (igual) return mensaje('Ya guardaste esa parcela y semana. Entra a Envíos y toca Corregir', true);
+  Object.assign(r, {estado: 'pendiente', mensaje: '', version: nuevoId()});
+  const lista = registros.filter(x => x.id !== r.id).concat(r);
+  // Se conservan todos los pendientes y los últimos 60 enviados
+  const env = lista.filter(x => x.estado === 'enviado').slice(-60);
+  const final = lista.filter(x => x.estado !== 'enviado' || env.includes(x));
+  if (!grabar('registros', final)) return mensaje('El celular no tiene espacio. No se guardó', true);
+  registros = final; grabar('evaluador', r.evaluador);
+  delete borradores[vista]; grabar('borradores', borradores);
+  mensaje('Guardado en el celular'); pintar(); scrollTo(0, 0); enviar();
+}
+
+async function llamar(cuerpo) {
+  const c = leer('conexion', {}), corte = new AbortController(), t = setTimeout(() => corte.abort(), 45000);
+  try {
+    // text/plain evita un bloqueo del navegador con Google
+    const r = await fetch(c.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({clave: c.clave, ...cuerpo}), signal: corte.signal});
+    return await r.json();
+  } finally { clearTimeout(t) }
+}
+
+async function enviar(avisar) {
+  if (enviando) return;
+  if (!leer('conexion', {}).url) return avisar && mensaje('Falta configurar la conexión, abajo en esta pantalla', true);
+  enviando = true; let falla = '';
+  try {
+    for (const id of registros.filter(r => r.estado === 'pendiente').map(r => r.id)) {
+      const r = registros.find(x => x.id === id); if (!r) continue;
+      const {estado, mensaje: _, version, reemplazar, ...registro} = r;
+      const s = await llamar({registro, reemplazar: !!reemplazar});
+      if (s.estado === 'clave' || s.estado === 'reintentar') { falla = s.mensaje; break }
+      const a = registros.find(x => x.id === id);
+      // Si lo corrigieron mientras se enviaba, queda pendiente
+      if (a && a.version === version) {
+        a.estado = s.estado === 'ok' ? 'enviado' : s.estado === 'duplicado' ? 'duplicado' : 'error';
+        a.mensaje = s.mensaje || ''; delete a.reemplazar; grabar('registros', registros);
+      }
+    }
+  } catch { falla = 'Sin conexión. Los datos siguen guardados en el celular' }
+  enviando = false;
+  if (vista === 'envios' && !['url', 'clave'].includes(document.activeElement?.id)) pintarEnvios();
+  pintarRed();
+  if (falla && (avisar || !falla.startsWith('Sin conexión'))) mensaje(falla, true);
+  else if (avisar) mensaje(registros.some(r => r.estado !== 'enviado') ? 'Hay evaluaciones por revisar' : 'Todo está enviado');
+}
+
+async function conectar() {
+  const url = $('#url').value.trim(), clave = $('#clave').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return mensaje('La dirección debe empezar por https://script.google.com y terminar en /exec', true);
+  grabar('conexion', {url, clave});
+  try { const s = await llamar({prueba: true}); mensaje(s.estado === 'ok' ? 'Conexión correcta' : s.mensaje, s.estado !== 'ok'); if (s.estado === 'ok') enviar() }
+  catch { mensaje('No hubo respuesta. Revisa la señal y la dirección', true) }
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t) return; const d = t.dataset;
+  if (d.ir) { vista = d.ir; pintar(); scrollTo(0, 0) }
+  else if (d.parcela) { const b = bor(); b.parcela = d.parcela; b.plantas.forEach(p => delete p.lote); grabar('borradores', borradores); pintar() }
+  else if (d.dithane) {
+    bor().dithane = Number(d.dithane); grabar('borradores', borradores);
+    t.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === t)); t.parentNode.classList.remove('falta');
+  }
+  else if (d.v) {
+    bor().plantas[d.p][d.c] = d.c === 'candela' ? Number(d.v) : d.v; grabar('borradores', borradores);
+    t.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === t)); t.parentNode.classList.remove('falta');
+  }
+  else if (t.id === 'guardar') guardar();
+  else if (t.id === 'enviar') enviar(true);
+  else if (t.id === 'conectar') conectar();
+  else if (d.corregir) {
+    const r = registros.find(x => x.id === d.corregir), {estado, mensaje: _, version, reemplazar, ...b} = JSON.parse(JSON.stringify(r));
+    if (borradores[r.tipo] && !confirm('Se reemplaza lo que tengas a medio digitar en ' + TITULO[r.tipo] + '. ¿Continuar?')) return;
+    borradores[r.tipo] = b; vista = r.tipo; pintar(); scrollTo(0, 0);
+  }
+  else if (d.reemplazar) {
+    if (!confirm('Se cambia la evaluación que ya estaba en la base por esta. ¿Continuar?')) return;
+    const r = registros.find(x => x.id === d.reemplazar); r.reemplazar = true; r.estado = 'pendiente'; grabar('registros', registros); pintar(); enviar(true);
+  }
+  else if (d.borrar) {
+    if (!confirm('Esta evaluación no se ha enviado y se perderá. ¿Borrarla?')) return;
+    registros = registros.filter(x => x.id !== d.borrar); grabar('registros', registros); pintar();
+  }
+});
+document.addEventListener('input', ev => {
+  const t = ev.target, d = t.dataset; if (vista === 'envios') return; const b = bor();
+  if (d.d === 'fecha') { b.fecha = t.value; if (t.value) Object.assign(b, semanaDe(t.value)); $('#semana').value = b.semana; $('label[for=semana]').textContent = `Semana (${b.anio})` }
+  else if (d.d === 'semana') b.semana = num(t.value);
+  else if (d.d === 'finca') { b.finca = t.value; b.parcela = ''; if (b.plantas) b.plantas.forEach(p => delete p.lote); pintar() }
+  else if (d.d) b[d.d] = t.value;
+  else if (d.c) b.plantas[d.p][d.c] = t.value;
+  grabar('borradores', borradores);
+});
+addEventListener('online', () => { pintarRed(); enviar() });
+addEventListener('offline', pintarRed);
+document.addEventListener('visibilitychange', () => document.hidden || enviar());
+navigator.storage?.persist?.();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// Un borrador vacío de otro día se renueva con la fecha de hoy
+for (const k in borradores) { const b = borradores[k]; if (!registros.some(r => r.id === b.id) && !b.lluvia && !b.producto && b.dithane == null && !b.parcela && !(b.plantas || []).some(p => Object.keys(p).length)) delete borradores[k] }
+pintar(); enviar();
+</script>
+</body>
+</html>
