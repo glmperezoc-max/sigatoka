@@ -27,14 +27,27 @@ input,select{width:100%;min-height:48px;font:inherit;padding:8px 10px;border:1px
 button{font:inherit;font-weight:600;min-height:48px;border-radius:8px;border:1px solid #7f8c81;background:#fff;color:#17231c;padding:6px;cursor:pointer}
 .op button[aria-pressed=true]{background:#14432f;border-color:#14432f;color:#fff}
 .pri{width:100%;background:#b84d00;border-color:#b84d00;color:#fff;font-size:18px;min-height:54px}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #cdd5c9;padding-bottom:env(safe-area-inset-bottom)}
-nav button{border:0;border-radius:0;min-height:62px;font-size:14px;line-height:1.15;border-top:4px solid transparent}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid #cdd5c9;padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;min-height:62px;font-size:13px;line-height:1.15;padding:4px 2px;min-width:0;border-top:4px solid transparent}
 nav button[aria-current=page]{border-top-color:#14432f;background:#eef1ea}
 #msg{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:616px;margin:auto;padding:14px;border-radius:8px;background:#14432f;color:#fff;font-weight:600;z-index:5}
 #msg.mal{background:#a11616}
 .falta{outline:3px solid #a11616;outline-offset:3px;border-radius:8px}
 .est{font-weight:700}.ok{color:#176b3f}.pen{color:#8a4b00}.err{color:#a11616}
 .nota{font-size:15px;color:#46544a;margin:6px 0 0}
+/* Gráficas */
+.dos button[aria-pressed=true]{background:#14432f;border-color:#14432f;color:#fff}
+.cuadros{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.cuadros div{background:#fff;border:1px solid #cdd5c9;border-radius:10px;padding:10px;min-width:0}
+.cuadros .ancho{grid-column:1/-1}
+.cuadros b{display:block;font-size:22px;line-height:1.2;overflow-wrap:anywhere}.cuadros span{display:block;font-size:14px;color:#46544a}
+.ley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;min-height:26px}
+.ley i{display:inline-block;width:11px;height:11px;margin-right:5px}
+.sobre{color:#a11616}
+svg{display:block;width:100%;touch-action:manipulation}svg text{font-size:12px;fill:#46544a}
+.rueda{overflow-x:auto}table{border-collapse:collapse;font-size:14px;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:5px 6px;border-bottom:1px solid #e4e9e3;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+summary{min-height:44px;font-weight:600;padding-top:8px;cursor:pointer}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -46,6 +59,7 @@ nav button[aria-current=page]{border-top-color:#14432f;background:#eef1ea}
 <button data-ir="SumaBruta">Suma bruta</button>
 <button data-ir="Hojas_YLI_YLS">Hojas, YLI, YLS</button>
 <button data-ir="Lluvia_Producto">Lluvia y producto</button>
+<button data-ir="graficas">Gráficas</button>
 <button data-ir="envios">Envíos</button>
 </nav>
 <script>
@@ -99,6 +113,7 @@ function pintar() {
   $$('nav button').forEach(b => b.dataset.ir === vista ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   pintarRed();
   if (vista === 'envios') return pintarEnvios();
+  if (vista === 'graficas') return pintarGraficas();
   const b = bor(), lluvia = vista === 'Lluvia_Producto';
   let h = `<section><h2>${TITULO[vista]}</h2>
   <label for="evaluador">${lluvia ? 'Quién registra' : 'Evaluador'}</label><input id="evaluador" data-d="evaluador" value="${esc(b.evaluador)}" autocomplete="off">
@@ -135,6 +150,8 @@ function pintarEnvios() {
   `<section><h2>Conexión</h2><p class="nota">Se configura una sola vez en cada celular.</p>
   <label for="url">Dirección de la base</label><input id="url" value="${esc(c.url)}" autocomplete="off" autocapitalize="off" placeholder="https://script.google.com/…/exec">
   <label for="clave">Clave de la app</label><input id="clave" type="password" value="${esc(c.clave)}" autocomplete="off">
+  <label for="claveG">Clave de gráficas (opcional)</label><input id="claveG" type="password" value="${esc(c.claveG)}" autocomplete="off">
+  <p class="nota">Solo para los celulares que pueden ver las gráficas.</p>
   <button id="conectar" style="width:100%;margin-top:12px">Guardar y probar conexión</button></section>`;
 }
 
@@ -209,23 +226,135 @@ async function enviar(avisar) {
     }
   } catch { falla = 'Sin conexión. Los datos siguen guardados en el celular' }
   enviando = false;
-  if (vista === 'envios' && !['url', 'clave'].includes(document.activeElement?.id)) pintarEnvios();
+  if (vista === 'envios' && !['url', 'clave', 'claveG'].includes(document.activeElement?.id)) pintarEnvios();
   pintarRed();
   if (falla && (avisar || !falla.startsWith('Sin conexión'))) mensaje(falla, true);
   else if (avisar) mensaje(registros.some(r => r.estado !== 'enviado') ? 'Hay evaluaciones por revisar' : 'Todo está enviado');
 }
 
 async function conectar() {
-  const url = $('#url').value.trim(), clave = $('#clave').value.trim();
+  const url = $('#url').value.trim(), clave = $('#clave').value.trim(), claveG = $('#claveG').value.trim();
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return mensaje('La dirección debe empezar por https://script.google.com y terminar en /exec', true);
-  grabar('conexion', {url, clave});
+  grabar('conexion', {url, clave, claveG});
+  if (!claveG) localStorage.removeItem('graficas'); // sin clave no quedan datos guardados
   try { const s = await llamar({prueba: true}); mensaje(s.estado === 'ok' ? 'Conexión correcta' : s.mensaje, s.estado !== 'ok'); if (s.estado === 'ok') enviar() }
   catch { mensaje('No hubo respuesta. Revisa la señal y la dirección', true) }
 }
 
+// ---- GRÁFICAS: mismos cálculos del Excel ----
+const LIMITE = {h3: 600, h5: 800};
+const SERIES = {
+  suma: [['h3', 'Hoja 3', '#D9600B', '50%'], ['h5', 'Hoja 5', '#2F6DB5', '0']],
+  hojas: [['hojas', 'Hojas', '#3E8E41', '50%'], ['yli', 'YLI', '#C98500', '0'], ['yls', 'YLS', '#C22F2F', '0']]
+};
+let gTipo = 'suma', gSem = null, gCargando = false; // gSem: semana tocada en la gráfica
+const sem = k => k % 100;
+const anterior = k => sem(k) > 1 ? k - 1 : (Math.floor(k / 100) - 1) * 100 + semanaDe((Math.floor(k / 100) - 1) + '-12-28').semana;
+const cifra = (v, dec) => v == null ? 'sin dato' : v.toLocaleString('es-CO', {minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: 'always'});
+
+async function traerGraficas(avisar) {
+  const c = leer('conexion', {});
+  if (gCargando || !c.url || !c.claveG) return;
+  gCargando = true; let falla = '';
+  if ($('#traer')) $('#traer').textContent = 'Actualizando…';
+  try {
+    const s = await llamar({graficas: true, clave: c.claveG, finca: Object.keys(FINCAS)[0]});
+    if (s.estado === 'ok' && s.suma) { if (!grabar('graficas', {...s, hora: new Date().toLocaleString('es-CO', {dateStyle: 'short', timeStyle: 'short'})})) falla = 'El celular no tiene espacio para guardar las gráficas' }
+    else falla = s.mensaje || 'Falta publicar la versión nueva de la base';
+  } catch { falla = 'Sin conexión. Se muestran las últimas gráficas guardadas' }
+  gCargando = false;
+  if (vista !== 'graficas') return;
+  pintar();
+  if (falla && (avisar || !falla.startsWith('Sin conexión'))) mensaje(falla, true); else if (avisar) mensaje('Gráficas actualizadas');
+}
+
+// Un valor por parcela y semana. Solo cuentan las parcelas con 5 plantas completas
+function resumir(filas, tipo) {
+  const g = {}, r = {}, malas = [];
+  filas.forEach(([p, k, ...v]) => ((g[p] ||= {})[k] ||= []).push(v));
+  for (const p in g) for (const k in g[p]) {
+    const v = g[p][k].map(x => {
+      if (tipo === 'hojas') return x.map(y => num(y) ?? NaN);
+      const a = GRADOS.indexOf(String(x[1]).trim()), b = GRADOS.indexOf(String(x[2]).trim()), c = num(x[0]);
+      return a < 0 || b < 0 || c == null ? [NaN, NaN] : [Math.max(0, (40 + 20 * a - c * 10) * 2), Math.max(0, (20 * b - c * 10) * 2)];
+    });
+    if (v.length !== 5 || v.flat().some(isNaN)) { malas.push(`${p} semana ${sem(+k)}`); continue }
+    const tot = v[0].map((_, i) => v.reduce((s, x) => s + x[i], 0) / (tipo === 'hojas' ? 5 : 1));
+    (r[p] ||= {})[k] = Object.fromEntries(SERIES[tipo].map((s, i) => [s[0], tot[i]]));
+  }
+  return {r, malas};
+}
+
+function pintarGraficas() {
+  const c = leer('conexion', {}), D = leer('graficas', null), finca = Object.keys(FINCAS)[0];
+  if (!c.claveG) return $('#vista').innerHTML = '<section><h2>Gráficas</h2><p>Este celular no tiene la clave de gráficas. Se escribe en Envíos, abajo en Conexión.</p></section>';
+  const cab = `<section><h2>${esc(finca)}</h2><div class="dos">${[['suma', 'Suma bruta'], ['hojas', 'Hojas, YLI, YLS']].map(([k, n]) => `<button data-gtipo="${k}" aria-pressed="${k === gTipo}">${n}</button>`).join('')}</div>
+  <p class="nota">${D ? 'Datos de la base: ' + esc(D.hora) : 'Todavía no hay gráficas guardadas en este celular.'}</p>
+  <button id="traer" style="width:100%;margin-top:10px">${gCargando ? 'Actualizando…' : 'Actualizar'}</button></section>`;
+  if (!D) return $('#vista').innerHTML = cab;
+  const S = SERIES[gTipo], suma = gTipo === 'suma', dec = suma ? 0 : 1, {r, malas} = resumir(D[gTipo], gTipo);
+  const L = {}; D.lluvia.forEach(([, k, mm, prod, dit]) => L[k] = {mm: num(mm), prod: String(prod || '').trim(), dit: num(dit)});
+  const claves = D[gTipo].map(f => f[1]); if (!claves.length) return $('#vista').innerHTML = cab;
+  const S20 = [Math.max(...claves)]; while (S20.length < 20) S20.unshift(anterior(S20[0]));
+  const ult = S20[19], sel = S20.includes(gSem) ? gSem : ult;
+
+  // Cuadros de arriba
+  const conLluvia = Object.keys(L).map(Number).filter(k => L[k].mm != null).sort((a, b) => a - b), u = conLluvia.at(-1);
+  let cuadros = '';
+  if (u) {
+    const anio = Math.floor(u / 100), delAnio = conLluvia.filter(k => Math.floor(k / 100) === anio), cuatro = [u]; while (cuatro.length < 4) cuatro.unshift(anterior(cuatro[0]));
+    const tot = l => l.reduce((s, k) => s + (L[k]?.mm ?? 0), 0), f1 = sem(u) - delAnio.length, f4 = cuatro.filter(k => L[k]?.mm == null).length;
+    const x = L[u], us = Object.keys(L).map(Number).filter(k => L[k].prod).sort((a, b) => a - b).at(-1);
+    cuadros = `<div><span>Lluvia acumulada ${anio}</span><b>${cifra(tot(delAnio), 0)} mm</b><span>${f1 > 0 ? `faltan ${f1} semanas` : `semanas 1 a ${sem(u)}`}</span></div>
+    <div><span>Lluvia últimas 4 semanas</span><b>${cifra(tot(cuatro), 0)} mm</b><span>${f4 ? `faltan ${f4} semanas` : `semanas ${sem(cuatro[0])} a ${sem(u)}`}</span></div>
+    <div class="ancho"><span>Aplicación semana ${sem(u)}</span><b>${esc(x.prod || (x.dit === 0 ? 'SIN APLICACIÓN' : 'DITHANE'))}</b><span>${x.prod ? (x.dit > 0 ? 'más Dithane' : '') : us ? `último sistémico: ${esc(L[us].prod)}, semana ${sem(us)}` : ''}</span></div>`;
+  }
+
+  // Medidas comunes de las gráficas
+  const W = Math.min(612, innerWidth - 58), mi = 38, md = 10, x = i => mi + (W - mi - md) * (i + .5) / 20, parcelas = Object.keys(FINCAS[finca]);
+  const max0 = Math.max(suma ? 900 : 10, ...parcelas.flatMap(p => S20.flatMap(k => r[p]?.[k] ? Object.values(r[p][k]) : []))), paso = suma ? (max0 > 1200 ? 400 : 200) : max0 > 12 ? 4 : 2, max = Math.ceil(max0 * 1.03 / paso) * paso;
+  const ejeX = y => S20.map((k, i) => (19 - i) % 3 ? '' : `<text x="${x(i)}" y="${y}" text-anchor="middle">${sem(k)}</text>`).join('');
+  const rejilla = (y, tope, p) => { let h = ''; for (let v = 0; v <= tope; v += p) h += `<line x1="${mi}" x2="${W - md}" y1="${y(v)}" y2="${y(v)}" stroke="#e4e9e3"/><text x="${mi - 5}" y="${y(v) + 4}" text-anchor="end">${cifra(v, 0)}</text>`; return h };
+  const marca = (y0, y1) => `<rect x="${x(S20.indexOf(sel)) - 7}" y="${y0}" width="14" height="${y1 - y0}" fill="#14432f" opacity=".1"/>`;
+  const alto = (k, v) => suma && v > LIMITE[k];
+
+  const franjas = parcelas.map(p => {
+    const H = 210, y = v => 10 + (H - 34) * (1 - v / max), d = r[p] || {}, v = d[sel];
+    let g = rejilla(y, max, paso) + marca(10, y(0)) + S20.map((k, i) => L[k]?.prod ? `<line x1="${x(i)}" x2="${x(i)}" y1="10" y2="${y(0)}" stroke="#8c978f" stroke-dasharray="4 3"/>` : '').join('');
+    if (suma) g += Object.values(LIMITE).map(l => `<line x1="${mi}" x2="${W - md}" y1="${y(l)}" y2="${y(l)}" stroke="#D01818" stroke-width="1.5"/>`).join('');
+    S.forEach(([k, , col, rx]) => {
+      let ruta = '', antes = false; // donde falta una semana la línea se corta
+      S20.forEach((w, i) => { const a = d[w]; if (a) ruta += (antes ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(a[k]).toFixed(1); antes = !!a });
+      g += `<path d="${ruta}" fill="none" stroke="${col}" stroke-width="2"/>` + S20.map((w, i) => d[w] ? `<rect x="${x(i) - 4}" y="${y(d[w][k]) - 4}" width="8" height="8" rx="${rx === '0' ? (k === 'yls' ? 0 : 1) : 4}" ${k === 'yls' ? `transform="rotate(45 ${x(i)} ${y(d[w][k])})"` : ''} fill="${col}" stroke="#fff"/>` : '').join('');
+    });
+    return `<section><h2>Parcela ${esc(p)}</h2><div class="ley"><b>Sem. ${sem(sel)}</b>${S.map(([k, n, col, rx]) => `<span><i style="background:${col};border-radius:${rx}${k === 'yls' ? ';transform:rotate(45deg) scale(.85)' : ''}"></i>${n}: <b class="${v && alto(k, v[k]) ? 'sobre' : ''}">${v ? cifra(v[k], dec) + (alto(k, v[k]) ? ' ▲' : '') : 'sin dato'}</b></span>`).join('')}</div>
+    <svg data-graf viewBox="0 0 ${W} ${H}" role="img" aria-label="${n20(p)}">${g}${ejeX(H - 6)}</svg></section>`;
+  }).join('');
+  function n20(p) { return `${suma ? 'Suma bruta' : 'Hojas, YLI y YLS'}, parcela ${esc(p)}, semanas ${sem(S20[0])} a ${sem(ult)}` }
+
+  // Lluvia y producto sistémico
+  const maxL = Math.max(400, Math.ceil(Math.max(0, ...S20.map(k => L[k]?.mm ?? 0)) / 100) * 100), HL = 210, yl = v => 10 + (HL - 34) * (1 - v / maxL), an = (W - mi - md) / 20 * .66, l = L[sel];
+  const lluvia = `<section><h2>Lluvia y producto sistémico</h2><div class="ley"><b>Sem. ${sem(sel)}</b><span>${l?.mm == null ? 'sin dato' : cifra(l.mm, Number.isInteger(l.mm) ? 0 : 1) + ' mm'}</span><span>${esc(l?.prod || '')}</span></div>
+  <svg data-graf viewBox="0 0 ${W} ${HL}" role="img" aria-label="Lluvia semanal en milímetros y producto sistémico">${rejilla(yl, maxL, 100)}${marca(10, yl(0))}${S20.map((k, i) => { const q = L[k]; if (!q) return ''; const mm = q.mm ?? 0, t = Math.max(yl(mm) - 5, 80); return (mm ? `<rect x="${x(i) - an / 2}" y="${yl(mm)}" width="${an}" height="${yl(0) - yl(mm)}" rx="2" fill="#a9cbe6"/>` : '') + (q.prod ? `<text transform="translate(${x(i) + 4} ${t}) rotate(-90)" style="font-weight:700;font-size:11px;fill:#17231c">${esc(q.prod)}</text>` : '') }).join('')}${ejeX(HL - 6)}</svg></section>`;
+
+  const tabla = `<section><details><summary>Ver los datos en tabla</summary>${parcelas.map(p => `<h2 style="margin-top:12px">Parcela ${esc(p)}</h2><div class="rueda"><table><tr><th>Semana</th>${S.map(s => `<th>${s[1]}</th>`).join('')}</tr>${S20.slice().reverse().filter(k => r[p]?.[k]).map(k => `<tr><td>${sem(k)}</td>${S.map(([s]) => `<td class="${alto(s, r[p][k][s]) ? 'sobre' : ''}">${cifra(r[p][k][s], dec)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')}</details></section>`;
+  const abierta = $('#vista details')?.open;
+  $('#vista').innerHTML = cab + (malas.length ? `<section class="sobre"><b>REVISAR: no tienen 5 plantas completas y no se grafican: ${esc(malas.join(', '))}</b></section>` : '') + `<div class="cuadros">${cuadros}</div>
+  <p class="nota" style="margin:0 2px 12px">${suma ? `Suma de las 5 plantas. Líneas rojas: límite de la hoja 3 en ${LIMITE.h3} y de la hoja 5 en ${LIMITE.h5}. ▲ indica que pasó su límite.` : 'Promedio de las 5 plantas.'} La línea punteada marca un sistémico. Toca una semana para ver sus valores.</p>` + franjas + lluvia + tabla;
+  if (abierta) $('#vista details').open = true;
+  $$('[data-graf]').forEach(s => s.onclick = e => {
+    const c = s.getBoundingClientRect(), i = Math.floor(((e.clientX - c.left) * W / c.width - mi) / ((W - mi - md) / 20));
+    gSem = S20[Math.min(19, Math.max(0, i))]; pintarGraficas();
+  });
+}
+let anchoAntes = innerWidth;
+addEventListener('resize', () => { if (vista === 'graficas' && innerWidth !== anchoAntes) pintar(); anchoAntes = innerWidth });
+
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return; const d = t.dataset;
-  if (d.ir) { vista = d.ir; pintar(); scrollTo(0, 0) }
+  if (d.ir) { vista = d.ir; pintar(); scrollTo(0, 0); if (vista === 'graficas') traerGraficas() }
+  else if (d.gtipo) { gTipo = d.gtipo; gSem = null; pintar() }
+  else if (t.id === 'traer') traerGraficas(true)
   else if (d.parcela) { const b = bor(); b.parcela = d.parcela; b.plantas.forEach(p => delete p.lote); grabar('borradores', borradores); pintar() }
   else if (d.dithane) {
     bor().dithane = Number(d.dithane); grabar('borradores', borradores);
@@ -253,7 +382,7 @@ document.addEventListener('click', ev => {
   }
 });
 document.addEventListener('input', ev => {
-  const t = ev.target, d = t.dataset; if (vista === 'envios') return; const b = bor();
+  const t = ev.target, d = t.dataset; if (vista === 'envios' || vista === 'graficas') return; const b = bor();
   if (d.d === 'fecha') { b.fecha = t.value; if (t.value) Object.assign(b, semanaDe(t.value)); $('#semana').value = b.semana; $('label[for=semana]').textContent = `Semana (${b.anio})` }
   else if (d.d === 'semana') b.semana = num(t.value);
   else if (d.d === 'finca') { b.finca = t.value; b.parcela = ''; if (b.plantas) b.plantas.forEach(p => delete p.lote); pintar() }
