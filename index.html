@@ -50,9 +50,9 @@ nav button[aria-current=page]{border-top-color:#14432f;background:#eef1ea}
 </nav>
 <script>
 // ---- FINCAS: para agregar otra finca se copia un renglón ----
-// parcela: [lote inicial, lote final]
+// parcela: [lote inicial, lote final]. Si hay un salto: [inicial, final, inicial, final]
 const FINCAS = {
-  'San Bartolo': {'SB':[1,10], 'SB 2':[11,31], 'TN':[20,24]}
+  'San Bartolo': {'SB':[1,10], 'SB 2':[11,19, 25,31], 'TN':[20,24]}
 };
 const PRODUCTOS = ['BAKOTA','HELCORE','IMPULSE','KYVENTIQ','LONSELOR','REFLECT','SEEKER','SICO','SIGANEX','VOLLEY'];
 const GRADOS = ['1-','1+','2-','2+','3-','3+','4-','4+','5-','5+','6-','6+'];
@@ -112,7 +112,8 @@ function pintar() {
   <label>¿Cuántas aplicaciones de Dithane hubo en la semana?</label><div class="op c" data-g="dithane">${[0, 1, 2].map(n => `<button type="button" data-dithane="${n}" aria-pressed="${b.dithane === n}">${n}</button>`).join('')}</div></section>`;
   else {
     h += `<label>Parcela</label><div class="op c" data-g="parcela">${Object.keys(FINCAS[b.finca]).map(p => `<button type="button" data-parcela="${esc(p)}" aria-pressed="${p === b.parcela}">${esc(p)}</button>`).join('')}</div></section>`;
-    const r = FINCAS[b.finca][b.parcela], lotes = r ? Array.from({length: r[1] - r[0] + 1}, (_, i) => r[0] + i) : [];
+    const r = FINCAS[b.finca][b.parcela], lotes = [];
+    if (r) for (let k = 0; k < r.length; k += 2) for (let n = r[k]; n <= r[k + 1]; n++) lotes.push(n);
     b.plantas.forEach((p, i) => {
       h += `<section><h2>Planta ${i + 1}</h2>`;
       if (vista === 'SumaBruta') h += `<label>Candela</label>${botones(i, 'candela', CANDELAS, p.candela)}<label>Hoja 3</label>${botones(i, 'h3', GRADOS, p.h3)}<label>Hoja 5</label>${botones(i, 'h5', GRADOS, p.h5)}`;
