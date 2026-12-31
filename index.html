@@ -73,6 +73,13 @@ const FINCAS = {
   'Chispero': {'CH 1':[], 'CH 2':[], 'Lote 4 - Sin Photon':[]},
   'Santamaría': {'SMM':[], 'Plantilla':[]}
 };
+// Nombre completo de cada parcela, para los títulos de las gráficas
+const NOMBRES = {
+  'SB':'San Bartolo (Lotes 1 al 10)', 'SB 2':'San Bartolo 2 (Lotes 11 al 19 y 25 al 31)', 'TN':'Tierra Nueva (Lotes 20 al 24)', 'Proyecto':'Proyecto (Lote 32)',
+  'JP 1':'Juanapio 1 (Lotes 1 al 11)', 'JP 2':'Juanapio 2 (Lotes 12 al 22)', 'SV':'Salvamento (Lotes 1 al 4)',
+  'CH 1':'Chispero 1 (Buffer)', 'CH 2':'Chispero 2', 'SMM':'Santamaría (Buffer)', 'Plantilla':'Plantilla (Proyecto)'
+};
+const nombre = p => NOMBRES[p] || p, corto = p => nombre(p).split(' (')[0];
 // Fincas donde lo normal es que cada parcela lleve un producto distinto
 const POR_PARCELA = ['Santamaría'];
 // Para agregar un sistémico, se escribe aquí una sola vez
@@ -393,11 +400,11 @@ function pintarGraficas() {
   const {suma, S, dec, r, malas, parcelas, L, de, S20, ult, alto} = G, sel = S20.includes(gSem) ? gSem : ult, W = Math.min(612, innerWidth - 58);
   const franjas = parcelas.map(p => {
     const v = r[p]?.[sel], q = de(p, sel) || L[sel], [ap, us] = G.aplicado(p, sel), {g, H} = trazar(G, p, W, sel);
-    return `<section><h2>Parcela ${esc(p)}</h2><div class="ley"><b>Sem. ${sem(sel)}</b>${S.map(([k, n, col, rx]) => `<span><i style="background:${col};border-radius:${rx}${k === 'yls' ? ';transform:rotate(45deg) scale(.85)' : ''}"></i>${n}: <b class="${v && alto(k, v[k]) ? 'sobre' : ''}">${v ? cifra(v[k], dec) + (alto(k, v[k]) ? ' ▲' : '') : 'sin dato'}</b></span>`).join('')}<span><i style="background:#c3dcef"></i>Lluvia: <b>${q?.mm == null ? 'sin dato' : cifra(q.mm, 0) + ' mm'}</b></span></div>
+    return `<section><h2>${esc(nombre(p))}</h2><div class="ley"><b>Sem. ${sem(sel)}</b>${S.map(([k, n, col, rx]) => `<span><i style="background:${col};border-radius:${rx}${k === 'yls' ? ';transform:rotate(45deg) scale(.85)' : ''}"></i>${n}: <b class="${v && alto(k, v[k]) ? 'sobre' : ''}">${v ? cifra(v[k], dec) + (alto(k, v[k]) ? ' ▲' : '') : 'sin dato'}</b></span>`).join('')}<span><i style="background:#c3dcef"></i>Lluvia: <b>${q?.mm == null ? 'sin dato' : cifra(q.mm, 0) + ' mm'}</b></span></div>
     <p class="nota">Aplicación sem. ${sem(sel)}: <b>${esc(ap)}</b>${us && '<br>Último sistémico: <b>' + esc(us) + '</b>'}</p>
     <svg data-graf viewBox="0 0 ${W} ${H}" role="img" aria-label="${suma ? 'Suma bruta' : 'Hojas, YLI y YLS'}, parcela ${esc(p)}, semanas ${sem(S20[0])} a ${sem(ult)}">${g}</svg></section>`;
   }).join('');
-  const tabla = `<section><details><summary>Ver los datos en tabla</summary>${parcelas.map(p => `<h2 style="margin-top:12px">Parcela ${esc(p)}</h2><div class="rueda"><table><tr><th>Semana</th>${S.map(s => `<th>${s[1]}</th>`).join('')}</tr>${S20.slice().reverse().filter(k => r[p]?.[k]).map(k => `<tr><td>${sem(k)}</td>${S.map(([s]) => `<td class="${alto(s, r[p][k][s]) ? 'sobre' : ''}">${cifra(r[p][k][s], dec)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')}</details></section>`;
+  const tabla = `<section><details><summary>Ver los datos en tabla</summary>${parcelas.map(p => `<h2 style="margin-top:12px">${esc(nombre(p))}</h2><div class="rueda"><table><tr><th>Semana</th>${S.map(s => `<th>${s[1]}</th>`).join('')}</tr>${S20.slice().reverse().filter(k => r[p]?.[k]).map(k => `<tr><td>${sem(k)}</td>${S.map(([s]) => `<td class="${alto(s, r[p][k][s]) ? 'sobre' : ''}">${cifra(r[p][k][s], dec)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')}</details></section>`;
   const abierta = $('#vista details')?.open;
   $('#vista').innerHTML = cab + (malas.length ? `<section class="sobre"><b>REVISAR: no tienen 5 plantas completas y no se grafican: ${esc(malas.join(', '))}</b></section>` : '') + `<div class="cuadros">${G.cuadros.map(([a, b, d]) => `<div><span>${a}</span><b>${b}</b><span>${d}</span></div>`).join('')}</div>
   <p class="nota" style="margin:0 2px 12px">${suma ? `Suma de las 5 plantas. Líneas rojas: límite de la hoja 3 en ${LIMITE.h3} y de la hoja 5 en ${LIMITE.h5}. ▲ indica que pasó su límite.` : 'Promedio de las 5 plantas.'} Barras azules: lluvia. La línea punteada marca un sistémico. Toca una semana para ver sus valores.</p>` + franjas + tabla;
@@ -409,40 +416,46 @@ function pintarGraficas() {
 }
 
 // ---- COMPARTIR: hace una imagen con el informe completo de la finca ----
-function informe(G) {
+// WhatsApp reduce el lado más largo a unos 1.600 puntos: por eso van máximo 2 parcelas por imagen
+function informe(G, grupo, hoja) {
   const W = 560, {S, suma, dec, r, S20, ult, parcelas, alto} = G, t = (x, y, s, o = '') => `<text x="${x}" y="${y}" ${o}>${esc(s)}</text>`;
   const rojo = (k, v) => v && alto(k, v[k]) ? '#C00000' : '#17231c', val = (k, v) => v ? cifra(v[k], dec) : '–', dere = 'text-anchor="end" ';
-  let g = t(16, 80, (suma ? 'Suma bruta de Sigatoka negra. ' : 'Hojas a floración, YLI y YLS. ') + G.finca, 'style="font-size:20px;font-weight:700;fill:#17231c"') + t(16, 97, `Semanas ${sem(S20[0])} a ${sem(ult)} de ${Math.floor(ult / 100)}. ${suma ? 'Total' : 'Promedio'} de 5 plantas por parcela.`);
+  let g = t(16, 80, (suma ? 'Suma bruta de Sigatoka negra. ' : 'Hojas a floración, YLI y YLS. ') + G.finca, 'style="font-size:20px;font-weight:700;fill:#17231c"') + t(16, 97, `Semanas ${sem(S20[0])} a ${sem(ult)} de ${Math.floor(ult / 100)}. ${suma ? 'Total' : 'Promedio'} de 5 plantas por parcela.${hoja}`);
   G.cuadros.forEach(([a, b, d], i) => { const x = 16 + i * 142; g += `<rect x="${x}" y="108" width="138" height="56" fill="#f1f4ef"/>` + t(x + 6, 122, a, 'style="font-size:10px"') + t(x + 6, 143, b, 'style="font-size:18px;font-weight:700;fill:#17231c"') + t(x + 6, 157, d, 'style="font-size:10px"') });
   const col = i => W - 16 - (S.length - 1 - i) * 44;
   g += t(312, 116, 'Semana ' + sem(ult)) + S.map((s, i) => t(col(i), 116, s[1], dere)).join('');
-  parcelas.forEach((p, a) => g += t(312, 133 + a * 16, p, 'style="font-weight:700;font-size:11px;fill:#17231c"') + S.map(([k], i) => t(col(i), 133 + a * 16, val(k, r[p]?.[ult]), dere + `style="font-weight:700;fill:${rojo(k, r[p]?.[ult])}"`)).join(''));
+  parcelas.forEach((p, a) => g += t(312, 133 + a * 16, corto(p), 'style="font-weight:700;font-size:11px;fill:#17231c"') + S.map(([k], i) => t(col(i), 133 + a * 16, val(k, r[p]?.[ult]), dere + `style="font-weight:700;fill:${rojo(k, r[p]?.[ult])}"`)).join(''));
   let y = Math.max(164, 133 + parcelas.length * 16) + 26;
   if (G.malas.length) { g += t(16, y - 6, 'REVISAR, sin 5 plantas completas: ' + G.malas.join(', '), 'style="fill:#C00000;font-weight:700"'); y += 16 }
-  parcelas.forEach(p => {
+  grupo.forEach(p => {
     const v = r[p]?.[ult], [ap, us] = G.aplicado(p, ult), {g: dib, H} = trazar(G, p, W - 24);
-    g += t(16, y, 'Parcela ' + p, 'style="font-size:15px;font-weight:700;fill:#17231c"');
-    S.forEach(([k, n, c], i) => { const x = W - 16 - (S.length - i) * 92; g += `<rect x="${x}" y="${y - 10}" width="11" height="11" fill="${c}"/><text x="${x + 15}" y="${y}">${n}: <tspan style="font-weight:700;fill:${rojo(k, v)}">${val(k, v)}</tspan></text>` });
-    g += t(16, y + 16, `Aplicación sem. ${sem(ult)}: ${ap}${us && '. Último sistémico: ' + us}`, 'style="font-size:11px"') + `<g transform="translate(12 ${y + 22})">${dib}</g>`;
-    y += H + 48;
+    g += t(16, y, nombre(p), 'style="font-size:15px;font-weight:700;fill:#17231c"');
+    S.forEach(([k, n, c], i) => { const x = 16 + i * 92; g += `<rect x="${x}" y="${y + 8}" width="11" height="11" fill="${c}"/><text x="${x + 15}" y="${y + 18}">${n}: <tspan style="font-weight:700;fill:${rojo(k, v)}">${val(k, v)}</tspan></text>` });
+    g += t(16, y + 34, `Aplicación sem. ${sem(ult)}: ${ap}${us && '. Último sistémico: ' + us}`, 'style="font-size:11px"') + `<g transform="translate(12 ${y + 38})">${dib}</g>`;
+    y += H + 66;
   });
   g += t(16, y - 10, (suma ? `Líneas rojas: límite hoja 3 en ${LIMITE.h3} y hoja 5 en ${LIMITE.h5}. En rojo: pasó su límite. ` : '') + 'Barras: lluvia en mm.', 'style="font-size:10px"') + t(16, y + 4, 'Línea punteada: sistémico aplicado. Datos de la base: ' + G.D.hora, 'style="font-size:10px"');
   const alt = Math.ceil(y + 16);
-  return {W, H: alt, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W * 2}" height="${alt * 2}" viewBox="0 0 ${W} ${alt}"><style>text{font-family:-apple-system,Roboto,Arial,sans-serif;font-size:12px;fill:#46544a}</style><rect width="${W}" height="${alt}" fill="#fff"/><rect width="${W}" height="50" fill="#009fc5"/>${g}</svg>`};
+  return {W, H: alt, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W * 4}" height="${alt * 4}" viewBox="0 0 ${W} ${alt}"><style>text{font-family:-apple-system,Roboto,Arial,sans-serif;font-size:12px;fill:#46544a}</style><rect width="${W}" height="${alt}" fill="#fff"/><rect width="${W}" height="50" fill="#009fc5"/>${g}</svg>`};
 }
-async function imagen(finca, tipo) {
-  const G = preparar(finca, tipo); if (!G) return null;
-  const {W, H, svg} = informe(G), im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await im.decode();
-  const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
-  const x = c.getContext('2d'), logo = $('header img'); x.drawImage(im, 0, 0, c.width, c.height); x.drawImage(logo, 32, 26, 48 * logo.naturalWidth / logo.naturalHeight, 48);
+async function imagenes(finca, tipo) {
+  const G = preparar(finca, tipo), hojas = [], salida = []; if (!G) return salida;
+  for (let i = 0; i < G.parcelas.length; i += 2) hojas.push(G.parcelas.slice(i, i + 2));
+  for (const [i, grupo] of hojas.entries()) salida.push(await imagen(G, grupo, hojas.length > 1 ? ` ${i + 1} de ${hojas.length}` : ''));
+  return salida;
+}
+async function imagen(G, grupo, n) {
+  const {W, H, svg} = informe(G, grupo, n && ' Imagen' + n + '.'), im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await im.decode();
+  const e = 3200 / Math.max(W, H), c = document.createElement('canvas'); c.width = Math.round(W * e); c.height = Math.round(H * e);
+  const x = c.getContext('2d'), logo = $('header img'); x.drawImage(im, 0, 0, c.width, c.height); x.drawImage(logo, 16 * e, 13 * e, 24 * e * logo.naturalWidth / logo.naturalHeight, 24 * e);
   const b = await new Promise(ok => c.toBlob(ok, 'image/png'));
-  return new File([b], `${tipo === 'suma' ? 'Suma bruta' : 'Hojas YLI YLS'} ${finca} semana ${sem(G.ult)}.png`, {type: 'image/png'});
+  return new File([b], `${G.suma ? 'Suma bruta' : 'Hojas YLI YLS'} ${G.finca} semana ${sem(G.ult)}${n}.png`, {type: 'image/png'});
 }
 let listas = null; // si el celular pide otro toque, la imagen ya está hecha
 async function compartir(cuantas) {
   const llave = [gFinca, cuantas === '2' || gTipo, leer(llaveG(gFinca), {}).hora].join('|');
   try {
-    if (listas?.llave !== llave) listas = {llave, files: (await Promise.all((cuantas === '2' ? ['suma', 'hojas'] : [gTipo]).map(t => imagen(gFinca, t)))).filter(Boolean)};
+    if (listas?.llave !== llave) listas = {llave, files: (await Promise.all((cuantas === '2' ? ['suma', 'hojas'] : [gTipo]).map(t => imagenes(gFinca, t)))).flat()};
     const {files} = listas;
     if (navigator.canShare?.({files})) return await navigator.share({files});
     files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4) });
